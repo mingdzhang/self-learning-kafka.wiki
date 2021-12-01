@@ -12,6 +12,10 @@ Kafka构建在Zookeeper同步服务之上, 消息保留在磁盘上, 并在集�
 
 指标分析 / 日志聚合解决方法 / 流式处理
 
+架构图:
+
+![](https://img-blog.csdnimg.cn/2020080814305097.png?x-oss-process=image/watermark,type_ZmFuZ3poZW5naGVpdGk,shadow_10,text_aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3FxXzQxMTA2ODQ0,size_16,color_FFFFFF,t_70)
+
 定义:
 
 Broker: 集群中包含一个或多个服务实例, 这种服务实例被称为Broker
@@ -33,5 +37,31 @@ Replica: 副本, 为实现备份的功能, 保证集群中的某个节点发生�
 Leader: 每个分区多个副本的"主"副本, 生产者发送数据的对象, 以及消费者消费数据的对象都是leader
 
 Follower: 每个分区多个副本的"从"副本, 实时从leader中同步数据, 保持和leader数据的同步. leader发生故障时, 某个follower会成为新的leader
+
+
+***
+
+> kafka consumer, producer, broker 分别怎么保证数据不丢失?
+
+_producer端:_
+
+**1 ack的配置策略**
+
+_acks = 0_
+
+生产者发送消息后不需要等待服务端消息, 不管消息是否发送成功, 只是把消息发送到了SocketBuffer中, 而SocketBuffer什么时候被提交到broker端并不关心, 它不担保broker是否收到消息, 这样的配置retry也不起作用, 因为producer不知道是否发生了错误. 该配置可以用于收集允许一定丢失的某一项日志.
+
+_acks = 1_
+
+生产者发送消息后, 只要分区的leader副本成功写入消息, 那么它就会收到来自服务端的成功响应. 其实就是消息只发给了leader, leader收到消息后就返回ack到producer端. 如果消息无法写入leader时(选举或宕机等情况), 生产者会收到一个错误的响应, 为了避免消息丢失, 生产者可以选择重发消息. 如果消息写入成功, 在被其他副本同步数据时leader崩溃, 那么此条消息还是会丢失, 因为新选举的leader没有收到这条消息, ack设置为1是消息可靠性和吞吐量折中的方案.
+
+_acks = all / acks = -1_
+
+生产者在发送消息之后, 需要等待ISR(In-Sync Replicas)中所有副本都成功写入消息之后才能够收到来自服务端的成功响应, 在配置环境相同的情况下, 这种配置可以打到最强的可靠性. 即leader向follower同步完数据之后, 也就是所有broker全部保存完这条数据后, 才会发送成功响应.
+
+**2 retries的配置策略**
+
+
+
 
 
