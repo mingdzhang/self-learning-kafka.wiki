@@ -43,7 +43,7 @@ Follower: 每个分区多个副本的"从"副本, 实时从leader中同步数据
 
 > kafka consumer, producer, broker 分别怎么保证数据不丢失?
 
-_producer端:_
+**_producer端:_**
 
 **1 ack的配置策略**
 
@@ -60,6 +60,41 @@ _acks = all / acks = -1_
 生产者在发送消息之后, 需要等待ISR(In-Sync Replicas)中所有副本都成功写入消息之后才能够收到来自服务端的成功响应, 在配置环境相同的情况下, 这种配置可以打到最强的可靠性. 即leader向follower同步完数据之后, 也就是所有broker全部保存完这条数据后, 才会发送成功响应.
 
 **2 retries的配置策略**
+
+kafka错误分为两种, 一种是可恢复的, 另一种是不可恢复的.
+
+可恢复的错误: 如果遇到leader的选举 网络的抖动等异常, 配置retries > 0, 可以进行重试操作, 等到leader选举完后 网络稳定后, 异常就会消失, 错误就可以恢复, 数据再次重发时就会正常发送到broker端, 需要注意retries之间的时间间隔, 确保重试时可恢复行错误都已经恢复.
+
+不可恢复的错误: 错过了发送消息的最大值(max.request.size)时, 这种错误是不可恢复的, 如果不做处理, 数据就会丢失, 在发生异常时应将消息写入DB或者缓存文件中, 等错误修复后, 再将这些数据发送到broker端.
+
+**_consumer端:_**
+
+**enable.auto.commit配置策略**
+
+默认开启, 表示开启指定时间间隔auto.commit.interval.ms(默认5s)自动提交消费位移的功能.
+
+_enable.auto.commit = true_
+
+consumer端自动提交offset, 当pull 30条数据, 而在处理20条数据时自动提交offset, 但在处理21条时出现了异常, 再次pull数据时, 由于之前提交的offset是30, 那21-30条的数据发生了丢失.
+
+_enable.auto.commit = false_
+
+consumer端手动提交offset, 可以处理一条提交一条, 也可以批处理, 将offset提交操作放在finally里执行, 确保offset的准确性.
+
+**_broker端:_**
+
+_replication-factor 3_ 在创建topic的时候可以指定创建副本的个数, 提高kafka的可用性, 允许n-1台broker挂掉.
+
+_min_insunc.replicas 2_ 分区ISR队列集合中有多少个副本, 默认是1.
+
+_unclean.leader.election.enable_ 是否允许ISR队列中选举leader副本, 默认值为false, 如果是true可能造成数据丢失.
+
+
+
+
+
+
+
 
 
 
